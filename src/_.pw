@@ -1104,7 +1104,6 @@ pub struct TraitId { pub val raw: U64 }
 pub struct ExternId { pub val raw: U64 }
 pub struct ImportId { pub val raw: U64 }
 pub struct DirectiveId { pub val raw: U64 }
-pub struct NewtypeId { pub val raw: U64 }
 pub struct ExtensionId { pub val raw: U64 }
 pub struct TypeId { pub val raw: U64 }
 pub struct FieldId { pub val raw: U64 }
@@ -1136,7 +1135,6 @@ pub enum SyntaxTopItemKind {
     Published
     Directive
     GlobalVal
-    NewType
 }
 
 // A top-level node never contains a value-AST payload. `payload` indexes the
@@ -1163,7 +1161,6 @@ pub struct SyntaxFile {
     mut val externs: Array[SyntaxExtern] = []
     mut val imports: Array[SyntaxImport] = []
     mut val directives: Array[SyntaxDirective] = []
-    mut val newtypes: Array[SyntaxNewtype] = []
     mut val extensions: Array[SyntaxExtension] = []
     mut val types: Array[SyntaxType] = []
     mut val nameSegments: Array[SyntaxNameSegment] = []
@@ -1219,7 +1216,6 @@ struct SyntaxCheckpoint {
     val externs: U64
     val imports: U64
     val directives: U64
-    val newtypes: U64
     val extensions: U64
     val types: U64
     val nameSegments: U64
@@ -1527,13 +1523,6 @@ pub struct SyntaxDirective {
 
 pub struct SyntaxExtension {
     pub val name: Span
-    pub val span: Span
-}
-
-pub struct SyntaxNewtype {
-    pub val name: Span
-    pub val ty: TypeId
-    pub val isPub: Bool
     pub val span: Span
 }
 
@@ -2114,10 +2103,6 @@ pub enum TopItemAst {
     // type / initializer); the frontend lowers it to a `Comp.globals` entry and the
     // backend emits an LLVM global initialized once before `main` runs.
     GlobalVal(s: StmtAst)
-    // a named type (spec/10): `newtype Meter = F64`. `name` is the distinct type; `ty`
-    // is the underlying. Same representation as the underlying (a zero-cost `as`
-    // re-tag), but a distinct type identity that inherits the underlying's methods.
-    NewType(name: String, nameSpan: Span, ty: TypeAst, isPub: Bool, span: Span)
 }
 
 pub struct ArgAst {
@@ -4831,21 +4816,6 @@ inout fn parseSyntaxType(p: inout P) -> TypeId {
     />)
 }
 
-inout fn parseSyntaxNewtype(p: inout P, isPub: Bool) -> NewtypeId {
-    val start: U64 = p.base + p.curTok().start
-    p.advance()
-    val name: Span = p.spanOf(t: p.curTok())
-    p.advance()
-    match p.curKind() {
-        Kind.Eq => { p.advance() }
-        _ => { p.fail(off: p.base + p.curTok().start, msg: "a newtype declaration is `newtype Name = Underlying`") }
-    }
-    val underlying: TypeId = self.parseSyntaxType(p: inout p)
-    val id: NewtypeId = <NewtypeId raw=self.newtypes.count() />
-    self.newtypes.append(<SyntaxNewtype name=name ty=underlying isPub=isPub span=<Span start=start end=p.prevEnd() /> />)
-    return id
-}
-
 inout fn parseSyntaxSig(p: inout P, isAssoc: Bool, selfInout: Bool = false, selfMove: Bool = false, isAsync: Bool = false, isFactory: Bool = false, factoryKind: U64 = 0U64, factoryErr: TypeId = <TypeId raw=0U64 />, isDiverging: Bool = false) -> SigId {
     mut val name: Span = p.spanOf(t: p.curTok())
     mut val anonymous: Bool = false
@@ -5575,11 +5545,6 @@ inout fn parseSyntaxPublishedItem(p: inout P) -> TopItemId {
                 val inner: TopItemId = self.pushTopItem(kind: <SyntaxTopItemKind.Trait /> payload: id.raw span: self.traits[id.raw].span)
                 return self.pushTopItem(kind: <SyntaxTopItemKind.Published /> payload: inner.raw span: <Span start=0U64 end=0U64 />)
             }
-            if curIs(p: inout p, kw: "newtype") {
-                val id: NewtypeId = self.parseSyntaxNewtype(p: inout p, isPub: false)
-                val inner: TopItemId = self.pushTopItem(kind: <SyntaxTopItemKind.NewType /> payload: id.raw span: self.newtypes[id.raw].span)
-                return self.pushTopItem(kind: <SyntaxTopItemKind.Published /> payload: inner.raw span: <Span start=0U64 end=0U64 />)
-            }
         }
         _ => {}
     }
@@ -5678,11 +5643,8 @@ inout fn parseSyntaxTopItemsAt(p: inout P) -> Array[TopItemId] {
                 items.append(self.pushTopItem(kind: <SyntaxTopItemKind.Trait /> payload: id.raw span: self.traits[id.raw].span))
             } else if curIs(p: inout p, kw: "extension") {
                 self.parseSyntaxExtensionInto(p: inout p, items: inout items)
-            } else if curIs(p: inout p, kw: "newtype") {
-                val id: NewtypeId = self.parseSyntaxNewtype(p: inout p, isPub: false)
-                items.append(self.pushTopItem(kind: <SyntaxTopItemKind.NewType /> payload: id.raw span: self.newtypes[id.raw].span))
             } else {
-                p.fail(off: p.base + p.curTok().start, msg: "unknown top-level item — expected a declaration (fn / struct / enum / trait / impl / extension / newtype / use / part / pub / val)")
+                p.fail(off: p.base + p.curTok().start, msg: "unknown top-level item — expected a declaration (fn / struct / enum / trait / impl / extension / use / part / pub / val)")
                 p.advance()
             }
         }
@@ -5692,7 +5654,7 @@ inout fn parseSyntaxTopItemsAt(p: inout P) -> Array[TopItemId] {
                 val id: DirectiveId = self.parseSyntaxDirective(p: inout p)
                 items.append(self.pushTopItem(kind: <SyntaxTopItemKind.Directive /> payload: id.raw span: <Span start=0U64 end=0U64 />))
             } else {
-                p.fail(off: p.base + p.curTok().start, msg: "unexpected token at the top level — expected a declaration (fn / struct / enum / trait / impl / extension / newtype / use / part / pub / val)")
+                p.fail(off: p.base + p.curTok().start, msg: "unexpected token at the top level — expected a declaration (fn / struct / enum / trait / impl / extension / use / part / pub / val)")
                 p.advance()
             }
         }
@@ -5704,6 +5666,8 @@ inout fn parseSyntaxProgramInto(p: inout P) -> SyntaxSlice {
     val start: U64 = self.topLevel.count()
     while p.curKind() != <Kind.Eof /> {
         val items: Array[TopItemId] = self.parseSyntaxTopItemsAt(p: inout p)
+        // Recovery may have produced a placeholder without a valid child ID.
+        if p.hasErr { break }
         mut val i: U64 = 0U64
         while i < items.count() {
             self.topLevel.append(items[i])
@@ -5734,22 +5698,6 @@ pub impl SyntaxFile {
     inout fn parseBlockSyntaxDirect(p: inout P) -> BlockId {
         return self.parseSyntaxBlock(p: inout p)
     }
-}
-
-// Parse a `newtype Name = Underlying` declaration (spec/10). The contextual `newtype`
-// has already been confirmed by the caller; consume it, the name, `=`, and the type.
-fn parseNewtypeAst(p: inout P, isPub: Bool) -> TopItemAst {
-    val sStart: U64 = p.base + p.curTok().start
-    p.advance()
-    val nameTok: Tok = p.curTok()
-    val name: String = p.text(t: nameTok)
-    p.advance()
-    match p.curKind() {
-        Kind.Eq => { p.advance() }
-        _ => { p.fail(off: p.base + p.curTok().start, msg: "a newtype declaration is `newtype Name = Underlying`") }
-    }
-    val ty: TypeAst = parseType(p: inout p)
-    return <TopItemAst.NewType name=name nameSpan=p.spanOf(t: nameTok) ty=ty isPub=isPub span=<Span start=sStart end=p.prevEnd() /> />
 }
 
 // An optional generic parameter list `[T, sendable U]` -> names plus per-parameter
@@ -6234,7 +6182,7 @@ pub fn parseFuncDecl(p: inout P, isAsync: Bool, isExposed: Bool = false) -> Decl
 // text's absolute offset in the original file, used as the base so every emitted
 // `Span` is in ORIGINAL coordinates (an input error points at the user's text);
 // `end` (= start + source length) is informational. An item the M1 subset doesn't
-// model yet yields an empty struct decl (logged: traits/impls/newtypes additive).
+// model yet yields an empty struct decl (logged: traits and impls additive).
 pub fn parseItem(source: String, start: U64, end: U64) -> TopItemAst {
     val sb: Array[U8] = source.bytes()
     mut val lx: Lexer = <Lexer bytes=sb pos=0 toks=[] depth=0 />
@@ -7113,11 +7061,6 @@ fn parsePublishedItemAst(p: inout P) -> TopItemAst {
             if curIs(p: inout p, kw: "trait") {
                 return <TopItemAst.Published inner=<TopItemAst.Trait t=parseTraitDecl(p: inout p) /> />
             }
-            // `pub newtype Name = Underlying` (spec/10,15): `newtype` is a contextual
-            // keyword (an Ident), so it lands here rather than in a `Kind.Kw…` arm.
-            if curIs(p: inout p, kw: "newtype") {
-                return <TopItemAst.Published inner=parseNewtypeAst(p: inout p, isPub: false) />
-            }
             p.fail(off: p.base + p.curTok().start, msg: "expected a declaration or `use` after `pub`")
             return <TopItemAst.Decl d=parseDecl(p: inout p) />
         }
@@ -7228,15 +7171,11 @@ fn parseTopItemsAt(p: inout P) -> Array[TopItemAst] {
                                     if curIs(p: inout p, kw: "extension") {
                                         parseExtensionInto(p: inout p, items: inout items)
                                     } else {
-                                        if curIs(p: inout p, kw: "newtype") {
-                                            items.append(parseNewtypeAst(p: inout p, isPub: false))
-                                        } else {
-                                            // an identifier that starts no top-level item: reporting
-                                            // instead of skipping — a silently dropped token is
-                                            // hidden meaning (what was spoken did not manifest).
-                                            p.fail(off: p.base + p.curTok().start, msg: "unknown top-level item — expected a declaration (fn / struct / enum / trait / impl / extension / newtype / use / part / pub / val)")
-                                            p.advance()
-                                        }
+                                        // an identifier that starts no top-level item: reporting
+                                        // instead of skipping — a silently dropped token is
+                                        // hidden meaning (what was spoken did not manifest).
+                                        p.fail(off: p.base + p.curTok().start, msg: "unknown top-level item — expected a declaration (fn / struct / enum / trait / impl / extension / use / part / pub / val)")
+                                        p.advance()
                                     }
                                 }
                             }
@@ -7251,7 +7190,7 @@ fn parseTopItemsAt(p: inout P) -> Array[TopItemAst] {
                 } else {
                     // a stray token at the top level (`}` from an over-closed block,
                     // punctuation, garbage): report, don't silently swallow.
-                    p.fail(off: p.base + p.curTok().start, msg: "unexpected token at the top level — expected a declaration (fn / struct / enum / trait / impl / extension / newtype / use / part / pub / val)")
+                    p.fail(off: p.base + p.curTok().start, msg: "unexpected token at the top level — expected a declaration (fn / struct / enum / trait / impl / extension / use / part / pub / val)")
                     p.advance()
                 }
             }
@@ -7664,10 +7603,6 @@ pub fn syntaxDeriveReqArgCount(file: SyntaxFile, req: SyntaxDeriveReq) -> U64 {
 
 pub fn syntaxDeriveReqArg(file: SyntaxFile, req: SyntaxDeriveReq, index: U64) -> MakeFieldId {
     return file.deriveReqArg(req: req, index: index)
-}
-
-pub fn syntaxNewtype(file: SyntaxFile, id: NewtypeId) -> SyntaxNewtype {
-    return file.newtypeNode(id: id)
 }
 
 // Top-level `val` / `mut val` is represented by a StmtId.  As with every

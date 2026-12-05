@@ -10,7 +10,6 @@ pub impl TraitId { factory }
 pub impl ExternId { factory }
 pub impl ImportId { factory }
 pub impl DirectiveId { factory }
-pub impl NewtypeId { factory }
 pub impl ExtensionId { factory }
 pub impl TypeId { factory }
 pub impl FieldId { factory }
@@ -43,7 +42,6 @@ pub impl SyntaxImpl { factory }
 pub impl SyntaxImport { factory }
 pub impl SyntaxDeriveReq { factory }
 pub impl SyntaxDirective { factory }
-pub impl SyntaxNewtype { factory }
 pub impl SyntaxExtension { factory }
 pub impl SyntaxExpr { factory }
 pub impl SyntaxArg { factory }
@@ -103,7 +101,6 @@ pub impl SyntaxFile {
     fn traitNode(id: TraitId) -> SyntaxTrait { return self.traits[id.raw] }
     fn externNode(id: ExternId) -> SyntaxExtern { return self.externs[id.raw] }
     fn directiveNode(id: DirectiveId) -> SyntaxDirective { return self.directives[id.raw] }
-    fn newtypeNode(id: NewtypeId) -> SyntaxNewtype { return self.newtypes[id.raw] }
     fn stmtNode(id: StmtId) -> SyntaxStmt { return self.stmts[id.raw] }
     fn typeNode(id: TypeId) -> SyntaxType { return self.types[id.raw] }
     fn typeArgCount(ty: SyntaxType) -> U64 { return ty.args.count }
@@ -1044,13 +1041,6 @@ impl SyntaxFile {
         return id
     }
 
-    inout fn freezeNewtypeAst(name: Span, ty: TypeAst, isPub: Bool, span: Span) -> NewtypeId {
-        val under: TypeId = self.freezeTypeAst(ast: ty)
-        val id: NewtypeId = <NewtypeId raw=self.newtypes.count() />
-        self.newtypes.append(<SyntaxNewtype name=name ty=under isPub=isPub span=span />)
-        return id
-    }
-
     inout fn freezeTopItemAst(ast: TopItemAst) -> TopItemId {
         match ast {
             TopItemAst.Extension(name: _, nameSpan: val name, span: val span) => {
@@ -1066,9 +1056,6 @@ impl SyntaxFile {
             TopItemAst.Published(inner: val inner) => { return self.pushTopItem(kind: <SyntaxTopItemKind.Published /> payload: self.freezeTopItemAst(ast: inner).raw span: <Span start=0 end=0 />) }
             TopItemAst.Directive(dir: val dir) => { return self.pushTopItem(kind: <SyntaxTopItemKind.Directive /> payload: self.freezeDirectiveAst(ast: dir).raw span: <Span start=0 end=0 />) }
             TopItemAst.GlobalVal(s: val s) => { return self.pushTopItem(kind: <SyntaxTopItemKind.GlobalVal /> payload: self.freezeStmtAst(ast: s).raw span: self.stmts[self.stmts.count() - 1U64].span) }
-            TopItemAst.NewType(name: _, nameSpan: val nameSpan, ty: val ty, isPub: val isPub, span: val span) => {
-                return self.pushTopItem(kind: <SyntaxTopItemKind.NewType /> payload: self.freezeNewtypeAst(name: nameSpan, ty: ty, isPub: isPub, span: span).raw span: span)
-            }
         }
     }
 

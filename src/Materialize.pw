@@ -516,10 +516,6 @@ impl SyntaxFile {
             SyntaxTopItemKind.Published => { return <TopItemAst.Published inner=self.materializeTopItem(id: <TopItemId raw=node.payload />, p: p) /> }
             SyntaxTopItemKind.Directive => { return <TopItemAst.Directive dir=self.materializeDirective(id: <DirectiveId raw=node.payload />, p: p) /> }
             SyntaxTopItemKind.GlobalVal => { return <TopItemAst.GlobalVal s=self.materializeStmt(id: <StmtId raw=node.payload />, p: p) /> }
-            SyntaxTopItemKind.NewType => {
-                val newtype: SyntaxNewtype = self.newtypes[node.payload]
-                return <TopItemAst.NewType name=self.materializeText(p: p, span: newtype.name) nameSpan=newtype.name ty=self.materializeType(id: newtype.ty, p: p) isPub=newtype.isPub span=newtype.span />
-            }
         }
     }
 }
