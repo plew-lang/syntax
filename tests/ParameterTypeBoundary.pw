@@ -28,7 +28,7 @@ fn main() {
     expectParse(source: "fn inspect(#) {{}}", succeeds: false)
     expectParse(source: "fn inspect(value) {{}}", succeeds: false)
     expectParse(source: "fn main() {{ val closure = fn(value, #) {{}} }}", succeeds: false)
-    expectParse(source: "newtype Alias = (x: I64)#Projection.First", succeeds: false, function: false)
+    expectParse(source: "struct S {{ val item: (x: I64)#Projection.First }}", succeeds: false, function: false, badOffset: 29U64)
     expectParse(source: "fn inspect(value: (x: I64), other: Item#Projection.First) {{}}", succeeds: true)
     expectParse(source: "fn main() {{ val closure = fn(value, other) {{}} }}", succeeds: true)
     expectParse(source: "fn inspect(\nuse: I64 = 1I64,\nonly: fn(I64, value: I64),\n) {{}}", succeeds: true)

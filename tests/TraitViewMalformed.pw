@@ -2,22 +2,31 @@ use @Plew/Syntax as Syntax
 use @Std/Io only { print }
 use @Std/Process only { argAt }
 
-fn main() {
-    val scenario = argAt(1I64)
-    val source = if scenario == "missingSource" {
-        give "newtype Alias = A#"
-    } else if scenario == "missingBracket" {
-        give "newtype Alias = A#P[I64"
-    } else if scenario == "missingMember" {
-        give "newtype Alias = A#P[I64]."
-    } else {
-        give "newtype Alias = A#P[Item=]"
-    }
+fn parsesAsExpected(source: String, message: String, position: U64 = 0U64) -> Bool {
     mut val lexer = <Syntax.Lexer bytes=source.bytes() pos=0U64 toks=[] depth=0I64 />
     Syntax.lex(lx: inout lexer)
-    mut val parser = <Syntax.P bytes=source.bytes() toks=lexer.toks pos=0U64 base=17U64 />
+    val base = 17U64
+    mut val parser = <Syntax.P bytes=source.bytes() toks=lexer.toks pos=0U64 base=base />
     Syntax.parseProgramSyntaxFile(p: inout parser)
-    mut val valueParser = <Syntax.P bytes=source.bytes() toks=lexer.toks pos=0U64 base=17U64 />
+    mut val valueParser = <Syntax.P bytes=source.bytes() toks=lexer.toks pos=0U64 base=base />
     Syntax.parseProgramAst(p: inout valueParser)
-    print(if parser.hasErr && valueParser.hasErr && parser.errOff >= 17U64 && parser.errOff <= 17U64 + source.bytes().count() { give "1" } else { give "0" })
+    if message == "" { return !parser.hasErr && !valueParser.hasErr }
+    return parser.hasErr && valueParser.hasErr &&
+        parser.errMsg == message && valueParser.errMsg == message &&
+        parser.errOff == base + position && valueParser.errOff == base + position
+}
+
+fn main() {
+    val scenario = argAt(1I64)
+    val valid = parsesAsExpected(source: "val item: A#P[I64].Item = 1I64", message: "")
+    val invalid = if scenario == "missingSource" {
+        give parsesAsExpected(source: "val item: A#", message: "expected a source name after `#`", position: 12U64)
+    } else if scenario == "missingBracket" {
+        give parsesAsExpected(source: "val item: A#P[I64", message: "expected `]` to close type arguments", position: 17U64)
+    } else if scenario == "missingMember" {
+        give parsesAsExpected(source: "val item: A#P[I64].", message: "expected a name after `.` in a type source path", position: 19U64)
+    } else {
+        give parsesAsExpected(source: "val item: A#P[Item=]", message: "expected a type name", position: 19U64)
+    }
+    print(if valid && invalid { give "1" } else { give "0" })
 }
