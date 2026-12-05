@@ -1,0 +1,34 @@
+use @Plew/Syntax as Syntax
+use @Std/Io only { print }
+
+fn checkSyntax(source: String, expected: String, offset: U64 = 0U64, validPrefix: U64 = 0U64) {
+    mut val lexer = <Syntax.Lexer bytes=source.bytes() pos=0U64 toks=[] depth=0I64 />
+    Syntax.lex(lx: inout lexer)
+    mut val direct = <Syntax.P bytes=source.bytes() toks=lexer.toks pos=0U64 base=0U64 />
+    mut val value = <Syntax.P bytes=source.bytes() toks=lexer.toks pos=0U64 base=0U64 />
+    val file = Syntax.parseProgramSyntaxFile(p: inout direct)
+    val items = Syntax.parseProgramAst(p: inout value)
+    if expected == "" {
+        if direct.hasErr || value.hasErr || Syntax.syntaxFileTopLevelCount(file: file) != 1U64 || items.count() != 1U64 {
+            panic("ordinary identifier or type declaration was not parsed")
+        }
+        return
+    }
+    if !direct.hasErr || !value.hasErr { panic("invalid declaration was accepted") }
+    if Syntax.syntaxFileTopLevelCount(file: file) != validPrefix || items.count() != validPrefix {
+        panic("failed declaration changed the valid root prefix")
+    }
+    if direct.errOff != offset || value.errOff != offset { panic("declaration diagnostic is at another token") }
+    if direct.errMsg != expected || value.errMsg != expected {
+        panic("declaration diagnostic is not a syntax rejection")
+    }
+}
+
+fn main() {
+    checkSyntax(source: "pub fn newtype() {{}}", expected: "")
+    checkSyntax(source: "pub struct Meter {{ val raw: I64 }}", expected: "")
+    checkSyntax(source: "newtype Meter = I64", expected: "unknown top-level item — expected a declaration (fn / struct / enum / trait / impl / extension / use / part / pub / val)")
+    checkSyntax(source: "pub newtype Meter = I64", expected: "expected a declaration or `use` after `pub`", offset: 4U64)
+    checkSyntax(source: "struct Item {{}}\npub invalid", expected: "expected a declaration or `use` after `pub`", offset: 19U64, validPrefix: 1U64)
+    print("removed declarations")
+}
