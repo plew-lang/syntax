@@ -1,0 +1,36 @@
+use @Plew/Syntax as Syntax
+use @Std/Core only { assert }
+use @Std/Io only { print }
+
+fn checkReturn(source: String, base: U64, index: U64, keyword: U64, end: U64, value: Optional[U64]) {
+    val declaration = match Syntax.parseItem(source: source, start: base, end: base + source.bytes().count()) {
+        Syntax.TopItemAst.Decl(d: val declaration) => declaration,
+        _ => { panic("expected a function declaration") },
+    }
+    match declaration.body.stmts[index] {
+        Syntax.StmtAst.Return(value: val operand, hasValue: val hasValue, span: val span) => {
+            assert(span.start == base + keyword && span.end == base + end)
+            assert(hasValue == value.isSome())
+            match operand {
+                Syntax.ExprAst.IntLit(value: val actual, isBool: _, tySuffix: val suffix, literalSpan: _, tySuffixSpan: _, span: val operandSpan) => {
+                    if hasValue {
+                        assert(actual == value.unwrap() && suffix == "I64")
+                        assert(operandSpan.start == span.start + 7U64 && operandSpan.end == span.end)
+                    } else {
+                        assert(actual == 0U64 && suffix == "")
+                        assert(operandSpan.start == 0U64 && operandSpan.end == 0U64)
+                    }
+                }
+                _ => { panic("unexpected return operand") }
+            }
+        }
+        _ => { panic("expected a return statement") }
+    }
+}
+
+fn main() {
+    checkReturn(source: "fn check() {{ return }}", base: 0U64, index: 0U64, keyword: 13U64, end: 19U64, value: <Optional.None />)
+    checkReturn(source: "fn check() {{ val first = 71I64\n return }}", base: 31U64, index: 1U64, keyword: 32U64, end: 38U64, value: <Optional.None />)
+    checkReturn(source: "fn check() -> I64 {{ return 19I64 }}", base: 31U64, index: 0U64, keyword: 20U64, end: 32U64, value: <Optional.Some v=19U64 />)
+    print("ok")
+}

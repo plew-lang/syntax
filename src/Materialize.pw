@@ -232,7 +232,10 @@ impl SyntaxFile {
             }
             SyntaxStmtKind.Assign => { return <StmtAst.Assign op=node.op target=self.materializeExpr(id: node.child0, p: p) value=self.materializeExpr(id: node.child1, p: p) span=node.span /> }
             SyntaxStmtKind.ExprStmt => { return <StmtAst.ExprStmt expr=self.materializeExpr(id: node.child0, p: p) span=node.span /> }
-            SyntaxStmtKind.Return => { return <StmtAst.Return value=self.materializeExpr(id: node.child0, p: p) hasValue=node.flag0 span=node.span /> }
+            SyntaxStmtKind.Return => {
+                val operand = if node.flag0 { give self.materializeExpr(id: node.child0, p: p) } else { give emptyExpr() }
+                return <StmtAst.Return value=operand hasValue=node.flag0 span=node.span />
+            }
             SyntaxStmtKind.IfChain => { return <StmtAst.IfChain conditions=self.materializeConditions(conditions: node.conditions, p: p) thenBlk=self.materializeBlock(id: node.block0, p: p) elseBlk=self.materializeBlock(id: node.block1, p: p) span=node.span /> }
             SyntaxStmtKind.If => { return <StmtAst.If cond=self.materializeExpr(id: node.child0, p: p) thenBlk=self.materializeBlock(id: node.block0, p: p) elseBlk=self.materializeBlock(id: node.block1, p: p) hasElse=node.flag0 span=node.span /> }
             SyntaxStmtKind.While => { return <StmtAst.While cond=self.materializeExpr(id: node.child0, p: p) body=self.materializeBlock(id: node.block0, p: p) span=node.span /> }
